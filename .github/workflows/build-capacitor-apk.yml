@@ -1,48 +1,28 @@
-name: Build Manarat Al-Jouab APK
-
-on:
-  workflow_dispatch:
-  push:
-    branches: [ main ]
-
-jobs:
-  build:
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-
-      - name: Setup Java 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-
       - name: Install dependencies and build web
         run: |
           npm install --no-audit --no-fund
+          if [ ! -f src/main.tsx ]; then
+            mkdir -p src
+            for f in *.tsx *.ts *.css; do
+              [ -f "$f" ] && [ "$f" != "vite.config.ts" ] && mv "$f" src/
+            done
+            if [ ! -f src/main.tsx ] && [ -f src/App.tsx ]; then
+              cat << 'EOF' > src/main.tsx
+import React from 'react';
+import ReactDOM from 'react-dom/client';
+import App from './App';
+import './index.css';
+
+const rootEl = document.getElementById('root');
+if (rootEl) {
+  ReactDOM.createRoot(rootEl).render(
+    <React.StrictMode>
+      <App />
+    </React.StrictMode>
+  );
+}
+EOF
+            fi
+            [ -f index.html ] && sed -i 's|/src/main\.tsx|./src/main.tsx|g; s|src/index\.tsx|./src/main.tsx|g' index.html
+          fi
           npm run build
-
-      - name: Install Capacitor and add Android
-        run: |
-          npm install @capacitor/core @capacitor/cli @capacitor/android
-          npx cap add android || true
-          npx cap sync android
-
-      - name: Build Debug APK
-        working-directory: android
-        run: |
-          chmod +x gradlew
-          ./gradlew assembleDebug
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: manarat-jouab-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
