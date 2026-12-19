@@ -1,0 +1,8 @@
+{
+  "appId": "dz.manarat.jouab",
+  "appName": "منارة مدينة جواب",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  }
+}
