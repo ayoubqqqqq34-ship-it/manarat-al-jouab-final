@@ -24,23 +24,51 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Prepare project structure and build web
+      - name: Build web cleanly
         run: |
-          npm install --no-audit --no-fund
-          if [ ! -f src/main.tsx ]; then
-            mkdir -p src
-            find . -maxdepth 1 -type f \( -name "*.tsx" -o -name "*.ts" -o -name "*.css" \) ! -name "vite.config.*" -exec mv {} src/ \;
-            [ -f src/index.css ] || printf '%s\n' '@tailwind base;' '@tailwind components;' '@tailwind utilities;' > src/index.css
-            MAIN_B64="aW1wb3J0IFJlYWN0IGZyb20gJ3JlYWN0JzsKaW1wb3J0IFJlYWN0RE9NIGZyb20gJ3JlYWN0LWRvbS9jbGllbnQnOwppbXBvcnQgQXBwIGZyb20gJy4vQXBwJzsKaW1wb3J0ICcuL2luZGV4LmNzcyc7CmNvbnN0IHJvb3QgPSBkb2N1bWVudC5nZXRFbGVtZW50QnlJZCgncm9vdCcpOwppZiAocm9vdCkgUmVhY3RET00uY3JlYXRlUm9vdChyb290KS5yZW5kZXIoQXBwKTsK"
-            printf '%s' "$MAIN_B64" | base64 -d > src/main.tsx
-            [ -f index.html ] && sed -i 's|/src/main\.tsx|./src/main.tsx|g; s|src/index\.tsx|./src/main.tsx|g' index.html
+          npm install --no-audit --no-fund --legacy-peer-deps
+          rm -rf _build_src
+          mkdir -p _build_src/src
+          cp -r *.tsx *.ts *.css _build_src/src/ 2>/dev/null || true
+          rm -f _build_src/src/vite.config.* 2>/dev/null || true
+          [ -f index.html ] && cp index.html _build_src/index.html || printf '<!doctype html><html><body><div id="root"></div></body></html>\n' > _build_src/index.html
+          [ -f package.json ] && cp package.json _build_src/package.json
+          ln -s "$(pwd)/node_modules" _build_src/node_modules
+          cat << 'EOF' > _build_src/vite.config.ts
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+
+export default defineConfig({
+  plugins: [react()],
+  base: './',
+  build: {
+    outDir: '../dist',
+    emptyOutDir: true
+  }
+});
+EOF
+          if [ ! -f _build_src/src/main.tsx ] && [ ! -f _build_src/src/index.tsx ]; then
+            cat << 'EOF' > _build_src/src/main.tsx
+import React from 'react';
+import ReactDOM from 'react-dom/client';
+import App from './App';
+
+const root = document.getElementById('root');
+if (root) {
+  ReactDOM.createRoot(root).render(
+    <React.StrictMode>
+      <App />
+    </React.StrictMode>
+  );
+}
+EOF
           fi
-          [ -f tsconfig.node.json ] || printf '%s\n' '{"compilerOptions":{"composite":true,"module":"ESNext","moduleResolution":"Bundler","allowSyntheticDefaultImports":true}}' > tsconfig.node.json
-          npm run build
+          sed -i 's|/src/main\.tsx|./src/main.tsx|g; s|src/main\.tsx|./src/main.tsx|g; s|/src/index\.tsx|./src/index.tsx|g' _build_src/index.html
+          npx --prefix _build_src vite build --config _build_src/vite.config.ts _build_src
 
       - name: Install Capacitor and add Android
         run: |
-          npm install --no-audit --no-fund @capacitor/core @capacitor/cli @capacitor/android
+          npm install --no-audit --no-fund --legacy-peer-deps @capacitor/core @capacitor/cli @capacitor/android
           npx cap init "Manarat Al-Jouab" "com.manarat.aljouab" --web-dir=dist || true
           npx cap add android || true
           npx cap sync android
