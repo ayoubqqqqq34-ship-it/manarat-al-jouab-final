@@ -1,19 +1,27 @@
-name: Build APK
-
-on:
-  workflow_dispatch:
-  push:
-    branches: [ main ]
-
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-      - name: Build web
+      - name: Build web cleanly
         run: |
           npm install --no-audit --no-fund --legacy-peer-deps
-          npm run build
+          rm -rf _build_src
+          mkdir -p _build_src
+          cp -r *.tsx *.ts *.css _build_src/ 2>/dev/null || true
+          rm -f _build_src/vite.config.* 2>/dev/null || true
+          cp index.html _build_src/index.html
+          cp package.json _build_src/package.json
+          [ -d public ] && cp -r public _build_src/public || true
+          ln -s "$(pwd)/node_modules" _build_src/node_modules
+          printf '%s\n' '{"compilerOptions":{"composite":true,"module":"ESNext","moduleResolution":"Bundler","allowSyntheticDefaultImports":true}}' > _build_src/tsconfig.node.json
+          sed -i 's|"/src/main\.tsx"|"./main.tsx"|g; s|"/src/index\.tsx"|"./main.tsx"|g; s|className="loader-logo"|class="loader-logo"|g' _build_src/index.html
+          cat << 'EOF' > _build_src/vite.config.ts
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+
+export default defineConfig({
+  plugins: [react()],
+  base: './',
+  build: {
+    outDir: '../dist',
+    emptyOutDir: true
+  }
+});
+EOF
+          npx --prefix _build_src vite build --config _build_src/vite.config.ts _build_src
